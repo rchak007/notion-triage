@@ -84,7 +84,8 @@ def recurs_on(text, today):
     return WEEKDAYS.index(when) == today.weekday()
 
 
-def build(name, a, items, a_only=False, title=None, group=False, depth=0, inbox_items=(), measuring=None, open_items=()):
+def build(name, a, items, a_only=False, title=None, group=False, depth=0, inbox_items=(), measuring=None, open_items=(),
+          notion_url=None):
     today = a["today"]
     live = [i for i in items if not i["done"] and not i["reference"]]
     recurring = {id(i) for i in live if recurs_on(i["text"], today) is not None}
@@ -132,8 +133,13 @@ def build(name, a, items, a_only=False, title=None, group=False, depth=0, inbox_
     header = f"{title or name} — {today:%A, %B %-d, %Y}"
     text = [header, ""]
     parts = [f"<div style=\"font-family:-apple-system,Segoe UI,Roboto,sans-serif;"
-             f"font-size:14px;line-height:1.4;color:#222\">"
-             f"<p style=\"color:#666;margin:0 0 12px\">{html.escape(header)}</p>"]
+             f"font-size:14px;line-height:1.4;color:#222\">"]
+    if notion_url:
+        # First line: a link to the Notion page (for shared lists, e.g. a partner).
+        text = [f"📝 Open in Notion: {notion_url}", ""] + text
+        parts.append(f"<p style=\"margin:0 0 8px\">📝 <a href=\"{html.escape(notion_url)}\">"
+                     f"Open {html.escape(title or name)} in Notion</a></p>")
+    parts.append(f"<p style=\"color:#666;margin:0 0 12px\">{html.escape(header)}</p>")
     n_open = sum(len(g[1]) for g in open_items)
     if n_open:
         note = f"👇 {n_open} open items — see the Open items section at the bottom."
@@ -299,6 +305,8 @@ def main():
     ap.add_argument("--open-items", metavar="PATH",
                     help="append unchecked '- [ ]' items from this markdown file")
     ap.add_argument("--measure", action="store_true", help="include the Measuring section")
+    ap.add_argument("--notion-link", action="store_true",
+                    help="put a link to the Notion page as the email's first line")
     ap.add_argument("--send", action="store_true", help="email it (default: print only)")
     args = ap.parse_args()
 
@@ -328,7 +336,9 @@ def main():
                                      inbox_items=inbox.items_for(src),
                                      measuring=measuring_data() if args.measure else None,
                                      open_items=read_open_items(args.open_items)
-                                     if args.open_items and Path(args.open_items).exists() else ())
+                                     if args.open_items and Path(args.open_items).exists() else (),
+                                     notion_url=f"https://www.notion.so/{page.replace('-', '')}"
+                                     if args.notion_link else None)
     print(subject, "\n", body, sep="")
     if args.send and not mailer.send(subject, body, html=html_body):
         sys.exit(1)
