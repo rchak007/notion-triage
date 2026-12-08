@@ -229,8 +229,8 @@ def text_table(t):
 
 def day_rows(d, all_subs=False):
     """Vertical one-day view: [(label, is_sub, cell, notes)] for every category,
-    with subcategory rows for those used that day (every configured sub, 0s
-    included, when all_subs). Notes are that row's entry
+    with subcategory rows for those used that day (plus one row listing the
+    unused subs, ';'-separated, when all_subs). Notes are that row's entry
     descriptions (on the sub rows when a category has subs)."""
     cfg, entries = load_config(), load_entries()
     P = _period(cfg, entries, d, d)
@@ -251,11 +251,11 @@ def day_rows(d, all_subs=False):
         rows.append((label, False, _cell(p["n"], p["h"]),
                      notes(name, None) if p["subs"] else notes(name, any_sub=True)))
         order = [x["name"] for x in c.get("subs", [])]
-        used = dict(p["subs"])
-        if all_subs:
-            used = {**{s: [0, 0] for s in order}, **used}
-        for sub, (n, h) in sorted(used.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99):
+        for sub, (n, h) in sorted(p["subs"].items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99):
             rows.append((sub, True, _cell(n, h), notes(name, sub)))
+        empty = [x for x in order if x not in p["subs"]]
+        if all_subs and empty:
+            rows.append(("rest", True, "0", "; ".join(empty)))
     n = sum(P[c["name"]]["n"] for c in cfg["categories"] if c.get("type") != "score")
     h = sum(P[c["name"]]["h"] for c in cfg["categories"])
     rows.append(("Total", False, _cell(n, h), ""))
@@ -280,7 +280,7 @@ def main():
     p = sub.add_parser("list"); p.add_argument("--days", type=int, default=7)
     sub.add_parser("undo"); sub.add_parser("stats"); sub.add_parser("cats")
     p = sub.add_parser("day"); p.add_argument("--date", help="YYYY-MM-DD, default today")
-    p.add_argument("--all", action="store_true", help="list every subcategory, 0s included")
+    p.add_argument("--all", action="store_true", help="also list unused subcategories (one ;-separated row per category)")
     args = ap.parse_args()
     cfg = load_config()
 
